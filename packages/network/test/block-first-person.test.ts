@@ -247,4 +247,55 @@ describe("first-person block requests", () => {
     expect(w.net.exportState().blocks).toEqual([]);
     expect(opp()?.stage).toBe("scheduled");
   });
+
+  test("'thanks, block my date' blocks the booked counterpart and calls the meeting off", async () => {
+    const { w, opp } = await bookedPair();
+    const from = w.mark();
+    await w.say("a", "thanks, block my date");
+    expect(w.net.exportState().blocks).toEqual(["a|b"]);
+    expect(opp()?.stage).toBe("closed");
+    expect(w.to("a", from).map(s => s.body)).toEqual([copy.blocked]);
+    expect(w.to("b", from).map(s => s.body)).toEqual([copy.declinedQuiet]);
+  });
+
+  test.each([
+    ["Thanks, block my date", false],
+    ["thanks, block my match", false],
+    ["ok thanks, report that guy", true],
+    ["thank you. block my date", false],
+    ["ty block him", false],
+    ["thanks! block my date please", false],
+    ["thanks but block my date", false],
+    ["thanks so much, block my date", false],
+    ["ok, block my date", false],
+    ["thanks, block Ben Ito", false],
+    ["thank you, I want to block him", false],
+  ])("a block or report after thanks or ok acts on the booked counterpart: %s", async (text, reported) => {
+    const { w, opp } = await bookedPair();
+    await w.say("a", text);
+    expect(w.net.exportState().blocks).toEqual(["a|b"]);
+    expect(w.net.safetyReports().map(r => [r.reporterId, r.subjectId])).toEqual(reported ? [["a", "b"]] : []);
+    expect(opp()?.stage).toBe("closed");
+  });
+
+  test.each([
+    "thanks",
+    "thanks, see you then",
+    "thanks, block my calendar for friday",
+    "block my calendar",
+    "thanks, block out saturday",
+    "thanks, block friday",
+    "ok block 3pm",
+    "thanks, block my date tomorrow",
+    "thanks, can you block him later",
+    "thanks, if he texts again block my date",
+  ])("thanks or ok before a calendar, delayed or conditional form acts on nobody: %s", async text => {
+    const { w, opp } = await bookedPair();
+    const from = w.mark();
+    await w.say("a", text);
+    expect(w.to("a", from).map(s => s.body)).not.toContain(copy.blockUnmatched);
+    expect(w.net.exportState().blocks).toEqual([]);
+    expect(w.net.safetyReports()).toEqual([]);
+    expect(opp()?.stage).toBe("scheduled");
+  });
 });
